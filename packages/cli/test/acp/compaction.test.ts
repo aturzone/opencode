@@ -31,6 +31,17 @@ describe("acp standard compaction updates over the wire", () => {
       }),
     ])
     expect(compacted.response.stopReason).toBe("end_turn")
+    expect(
+      await compacted.acp.waitForUpdate((item) => item.update.sessionUpdate === "usage_update")
+    ).toEqual({
+      sessionId: compacted.acp.sessionId,
+      update: {
+        sessionUpdate: "usage_update",
+        used: 20_949,
+        size: 100_000,
+        cost: { amount: 0, currency: "USD" },
+      },
+    })
   })
 
   test("treats a null compaction capability as unsupported", async () => {
@@ -61,6 +72,7 @@ async function compactTurn(
     capabilities,
     fetch: (request) => (request.path.endsWith("/compact") ? held.promise : undefined),
   })
+  acp.server.contextUsage.set(acp.sessionId, 20_949)
   const response = acp.prompt(acp.sessionId, "/compact")
   const request = await acp.until(
     () => acp.server.requests.find((item) => item.path.endsWith("/compact")),

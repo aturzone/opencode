@@ -121,6 +121,7 @@ pub struct TurnState {
     pub streamed: IndexMap<(PartKind, String, i64), String>,
     pub finish: Option<SessionMessageAssistantFinish>,
     pub usage: Option<Usage>,
+    pub compacted: bool,
     pub step_error: Option<SessionStructuredError>,
     pub execution_error: Option<SessionStructuredError>,
 }
@@ -483,7 +484,11 @@ fn session_event<'a>(
         }
         V2Event::SessionCompactionStarted(started) => compaction::started(&mut state.compactions, started, standard),
         V2Event::SessionCompactionEnded(ended) => {
-            return send(compaction::ended(&mut state.compactions, ended, standard).into_iter().collect());
+            let update = compaction::ended(&mut state.compactions, ended, standard);
+            if update.is_some() {
+                state.compacted = true;
+            }
+            return send(update.into_iter().collect());
         }
         V2Event::SessionCompactionFailed(failed) => {
             return send(compaction::failed(&mut state.compactions, failed, forwarded(incoming), standard));

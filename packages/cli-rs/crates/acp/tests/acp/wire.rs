@@ -291,6 +291,26 @@ pub fn make_session(id: &str, cwd: &str) -> Value {
     })
 }
 
+fn context_usage(session_id: &str, estimated_total: i64) -> Value {
+    json!({
+        "sessionID": session_id,
+        "throughSeq": 0,
+        "compacted": true,
+        "compactionCount": 1,
+        "estimatedTotal": estimated_total,
+        "window": { "measured": estimated_total, "limit": 100_000, "lastOutput": 0, "lastReasoning": 0 },
+        "cache": {
+            "last": { "input": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "session": { "input": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "misses": 0,
+        },
+        "media": { "count": 0, "bytes": 0 },
+        "prompt": { "source": "estimated", "system": [], "tools": [] },
+        "buckets": [],
+        "steps": [],
+    })
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Server
 
@@ -339,6 +359,7 @@ pub struct WireOptions {
 #[derive(Default)]
 pub struct State {
     pub sessions: indexmap::IndexMap<String, Value>,
+    pub context_usage: HashMap<String, i64>,
     pub submissions: Vec<Value>,
     pub selections: Vec<Value>,
     pub interrupts: Vec<String>,
@@ -527,6 +548,14 @@ impl Server {
                 Some(session) => json_response(200, json!({ "data": session })),
                 None => not_found(id),
             },
+            ("GET", ["api", "experimental", "session", id, "context", "usage"]) => {
+                if !self.state().sessions.contains_key(*id) {
+                    not_found(id)
+                } else {
+                    let total = self.state().context_usage.get(*id).copied().unwrap_or(0);
+                    json_response(200, json!({ "data": context_usage(id, total) }))
+                }
+            }
             ("PATCH", ["api", "session", id]) => {
                 let mut state = self.state();
                 match state.sessions.get_mut(*id) {

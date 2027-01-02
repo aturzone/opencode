@@ -658,6 +658,7 @@ function startServer(options: WireOptions, changed: () => void) {
     repliedForms,
     mcp,
     mcpRemoved,
+    contextUsage: new Map<string, number>(),
     send(...events: ReadonlyArray<OpenCodeEvent>) {
       events.forEach((event) => {
         const seq = ++counter.events
@@ -921,6 +922,32 @@ function startServer(options: WireOptions, changed: () => void) {
         DELETE: route((req, query) => {
           fake.mcpRemoved.push({ name: req.params.name, directory: query["location[directory]"] })
           return noContent()
+        }),
+      },
+      "/api/experimental/session/:sessionID/context/usage": {
+        GET: route((req) => {
+          const session = fake.sessions.get(req.params.sessionID)
+          if (!session) return notFound(req.params.sessionID)
+          const estimatedTotal = fake.contextUsage.get(session.id) ?? 0
+          return Response.json({
+            data: {
+              sessionID: session.id,
+              throughSeq: 0,
+              compacted: true,
+              compactionCount: 1,
+              estimatedTotal,
+              window: { measured: estimatedTotal, limit: 100_000, lastOutput: 0, lastReasoning: 0 },
+              cache: {
+                last: { input: 0, cacheRead: 0, cacheWrite: 0 },
+                session: { input: 0, cacheRead: 0, cacheWrite: 0 },
+                misses: 0,
+              },
+              media: { count: 0, bytes: 0 },
+              prompt: { source: "estimated", system: [], tools: [] },
+              buckets: [],
+              steps: [],
+            },
+          })
         }),
       },
     },

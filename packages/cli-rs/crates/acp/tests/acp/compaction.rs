@@ -32,6 +32,7 @@ async fn compact_turn(capabilities: Value) -> (Wire, String, Value) {
         capabilities,
     )
     .await;
+    acp.server.state().context_usage.insert(acp.session_id.clone(), 20_949);
     let response = tokio::spawn(acp.begin_prompt("/compact"));
     let id = acp
         .until("compact request", || {
@@ -87,6 +88,19 @@ async fn streams_a_compact_turns_summary_and_completes_it_with_the_full_summary(
         ]
     );
     assert_eq!(response["stopReason"], "end_turn");
+    let usage = acp.wait_for_update("usage_update", |item| item["update"]["sessionUpdate"] == "usage_update").await;
+    assert_eq!(
+        usage,
+        json!({
+            "sessionId": session,
+            "update": {
+                "sessionUpdate": "usage_update",
+                "used": 20_949,
+                "size": 100_000,
+                "cost": { "amount": 0, "currency": "USD" },
+            },
+        })
+    );
 }
 
 #[tokio::test]
